@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en" dir="ltr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="My Budget">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="theme-color" content="#1f4e5f">
+<title>My Budget</title>
+<style>
+:root{--bg:#f4f1ea;--card:#fff;--ink:#1c1c1e;--mute:#76736b;--ok:#2f8f5b;--warn:#d98a00;--bad:#c0392b;--acc:#1f4e5f}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,"SF Pro Text",sans-serif;padding-bottom:90px}
+header{padding:calc(env(safe-area-inset-top) + 14px) 18px 6px}h1{margin:0;font-size:22px}.sub{color:var(--mute);font-size:13px}
+.demo{background:#fff3cd;color:#7a5b00;font-size:12px;padding:6px 18px}
+.seg{display:flex;margin:10px 14px 0;background:#e6e1d5;border-radius:12px;padding:3px}.seg button{flex:1;border:0;background:none;padding:9px;border-radius:10px;font-size:15px;color:var(--mute);font-family:inherit}.seg button.on{background:#fff;color:var(--acc);font-weight:700;box-shadow:0 1px 2px #0002}
+main{padding:10px 14px}.card{background:var(--card);border-radius:16px;padding:14px;margin-bottom:12px;box-shadow:0 1px 3px #0001}
+.big{font-size:30px;font-weight:700}.row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.cat{margin:12px 0}.bar{height:9px;background:#e8e4da;border-radius:6px;overflow:hidden;margin:6px 0}.bar i{display:block;height:100%;border-radius:6px}
+.tag{font-size:12px;padding:2px 8px;border-radius:10px;color:#fff}
+label{display:block;font-size:13px;color:var(--mute);margin:12px 0 4px}
+input,select,textarea{width:100%;font-size:18px;padding:12px;border:1px solid #d9d5c9;border-radius:12px;background:#fff;font-family:inherit}
+button.p{width:100%;margin-top:16px;font-size:18px;padding:14px;border:0;border-radius:14px;background:var(--acc);color:#fff;font-family:inherit}
+button.s{font-size:14px;padding:8px 12px;border:1px solid var(--acc);border-radius:10px;background:#fff;color:var(--acc);font-family:inherit}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#fffd;backdrop-filter:blur(10px);border-top:1px solid #ddd;padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;border:0;background:none;padding:10px 0 8px;font-size:11px;color:var(--mute);font-family:inherit}nav button b{display:block;font-size:20px}nav button.on{color:var(--acc);font-weight:700}
+.alert{background:#fff4d6;color:#7a5b00;border-radius:12px;padding:10px 12px;margin-bottom:10px;font-size:14px}.alert.bad{background:#fde3df;color:#9b2c20}.sec{display:none}.sec.on{display:block}.mut{color:var(--mute);font-size:13px}.in{color:var(--ok)}.out{color:var(--bad)}
+.item{padding:10px 0;border-bottom:1px solid #eee}.item:last-child{border:0}
+table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:8px 4px;text-align:right;border-bottom:1px solid #eee}th:first-child,td:first-child{text-align:left}th{color:var(--mute);font-weight:600;font-size:12px}tfoot td{font-weight:700;border:0}
+textarea.code{font-size:12px;font-family:ui-monospace,monospace}.del{border:0;background:none;color:var(--mute);font-size:18px;padding:0 4px}.two{display:flex;gap:8px}.two>*{flex:1}</style></head><body>
+<header><h1>My Budget</h1><div class="sub" id="month"></div></header>
+<div class="demo" id="demob" style="display:none">Demo mode: fake data only. Your real data is untouched.</div>
+<div class="seg" id="seg"></div>
+<main>
+<section class="sec on" id="home"></section><section class="sec" id="add"></section><section class="sec" id="inv"></section>
+<section class="sec" id="plan"></section><section class="sec" id="cash"></section><section class="sec" id="set"></section>
+</main>
+<nav id="nav"></nav>
+<script>
+const DEF={living:"Living",outings:"Outings with fiancee",home:"Wedding home setup",gold:"Gold",invest:"Investment",lending:"Lending",charity:"Charity (Lillah)",carfix:"Car repair (non-routine)",carmaint:"Car maintenance (periodic)",fuel:"Fuel",transport:"Transport"};
+const DEMO=localStorage.getItem("mb_demo")==="1";
+const KEY=DEMO?"mb_data_demo_v1":"mb_data_v1";
+const iso=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+const NOW=DEMO?new Date(2026,11,2):new Date();const TODAY=iso(NOW);const CUR=TODAY.slice(0,7);const DIM=new Date(NOW.getFullYear(),NOW.getMonth()+1,0).getDate();
+const prevM=m=>{let[y,mo]=m.split("-").map(Number);mo--;if(!mo){mo=12;y--}return y+"-"+String(mo).padStart(2,"0")};
+const MN=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];const mname=m=>MN[+m.slice(5)-1]+" "+m.slice(2,4);
+const mfull=m=>["January","February","March","April","May","June","July","August","September","October","November","December"][+m.slice(5)-1]+" "+m.slice(0,4);
+function empty(){const l={};Object.keys(DEF).forEach(k=>l[k]=0);return{mode:"budget",salary:0,balance:0,cash:0,cl:[],tx:[],cats:{...DEF},limits:l,inv:[],owed:[],fixed:[],wedding:{target:0,saved:0,date:"2027-08"},emergency:{monthly:0}}}
+function demo(){const T=(m,a,c,n)=>({a,c,n:n||"",pay:"card",d:m+"-15"});const e=empty();
+ Object.assign(e,{balance:12345,cash:1200,salary:20000,cl:[{t:"ATM withdrawal (demo)",a:2000,d:"2026-11-29"}],emergency:{monthly:3000},wedding:{target:150000,saved:40000,date:"2027-08"},
+ limits:{living:7000,outings:2000,home:5000,gold:1500,invest:3000,lending:1000,charity:500,carfix:3000,carmaint:800,fuel:1500,transport:600},
+ tx:[T("2026-10",6200,"living"),T("2026-10",1700,"outings"),T("2026-10",3400,"home"),T("2026-10",2500,"invest"),T("2026-10",1300,"fuel"),T("2026-11",6800,"living"),T("2026-11",2300,"outings"),T("2026-11",4200,"home"),T("2026-11",1000,"gold"),T("2026-11",3000,"invest"),T("2026-11",5200,"carfix","Accident repair (demo)"),T("2026-11",850,"carmaint","Oil change"),T("2026-12",475,"living","SUPERMARKET (demo)"),T("2026-12",1800,"home","Fridge (demo)"),T("2026-12",900,"gold","Ring (demo)"),T("2026-12",2700,"invest","Certificate (demo)"),T("2026-12",300,"charity","Sadaqa (demo)")],
+ fixed:[{n:"Phone installment (demo)",a:850,day:5,kind:"Installment",left:7,paidM:""},{n:"Streaming (demo)",a:150,day:10,kind:"Subscription",paidM:""},{n:"Gym (demo)",a:400,day:1,kind:"Subscription",paidM:"2026-12"}],
+ inv:[{n:"Bank certificate (demo)",put:30000,target:50000}],owed:[{who:"Friend (demo)",amt:1500,dir:"forme"},{who:"Brother (demo)",amt:800,dir:"byme"}]});return e}
+let S;try{S=JSON.parse(localStorage.getItem(KEY)||"null")}catch(e){S=null}if(!S)S=DEMO?demo():empty();
+const save=()=>localStorage.setItem(KEY,JSON.stringify(S));const CATS=()=>S.cats;
+const f=n=>Number(n).toLocaleString("en-US",{maximumFractionDigits:0});const $=id=>document.getElementById(id);
+const esc=t=>String(t).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const inM=m=>S.tx.filter(t=>t.d.slice(0,7)===m);const spent=c=>inM(CUR).filter(t=>t.c===c).reduce((a,t)=>a+t.a,0);
+const unpaid=()=>S.fixed.filter(x=>x.paidM!==CUR).reduce((a,x)=>a+x.a,0);
+function safe(){const tot=inM(CUR).reduce((a,t)=>a+t.a,0);const days=DIM-(+TODAY.slice(8))+1;const av=S.salary-S.emergency.monthly-tot-unpaid();return{av,days,per:av/days,tot}}
+function alerts(){return Object.keys(S.cats).filter(c=>S.limits[c]&&spent(c)/S.limits[c]>=0.8).map(c=>{const o=spent(c)>S.limits[c];return `<div class="alert ${o?"bad":""}">${o?"Over limit":"80% reached"}: ${esc(S.cats[c])} (${f(spent(c))} of ${f(S.limits[c])})</div>`}).join("")}
+function top3(m){const by={};S.tx.filter(t=>t.d.slice(0,7)===m).forEach(t=>by[t.c]=(by[t.c]||0)+t.a);const tot=Object.values(by).reduce((a,b)=>a+b,0);return{tot,top:Object.entries(by).sort((a,b)=>b[1]-a[1]).slice(0,3)}}
+function summary(){const m=prevM(CUR),r=top3(m);if(!r.tot)return `<div class="card"><b>${mfull(m).split(" ")[0]} summary</b><div class="mut">No expenses recorded last month yet.</div></div>`;
+ return `<div class="card"><b>${mfull(m).split(" ")[0]} summary</b><div class="mut">Where most of the month went. Total ${f(r.tot)}</div>`+r.top.map((e,i)=>`<div class="item row"><span>${i+1}. ${esc(S.cats[e[0]]||e[0])}</span><b>${f(e[1])} <span class="mut">(${Math.round(e[1]/r.tot*100)}%)</span></b></div>`).join("")+`</div>`}
+function recent(){const l=S.tx.map((t,i)=>({t,i})).filter(x=>x.t.d.slice(0,7)===CUR).reverse().slice(0,6);
+ return `<div class="card"><b>Latest expenses</b>`+(l.length?l.map(({t,i})=>`<div class="item row"><span>${esc(S.cats[t.c]||t.c)}${t.pay==="cash"?" (cash)":""}<div class="mut">${esc(t.n)||"-"} · ${t.d.slice(5)}</div></span><span><b class="out">-${f(t.a)}</b><button class="del" onclick="delTx(${i})" aria-label="Delete">×</button></span></div>`).join(""):`<div class="mut" style="margin-top:6px">Nothing yet. Add your first expense on the Add tab.</div>`)+`</div>`}
+function homeBudget(){const sf=safe(),tot=sf.tot;
+ return alerts()+`<div class="card"><div class="mut">Safe to spend per day</div><div class="big">EGP ${f(Math.max(sf.per,0))}</div><div class="mut">${f(sf.av)} left for ${sf.days} days, after ${f(S.emergency.monthly)} emergency saving and ${f(unpaid())} unpaid fixed payments</div>${S.salary?"":'<div class="mut" style="margin-top:6px">Enter your salary in Settings to see this.</div>'}</div><div class="card"><div class="mut">Left from salary</div><div class="big">EGP ${f(S.salary-tot)}</div><div class="mut">Salary ${f(S.salary)} · Spent ${f(tot)}</div><div class="mut" style="margin-top:6px">Bank balance (last purchase SMS): ${f(S.balance)}<br>Cash on hand: ${f(S.cash)}</div></div>
+ <div class="card"><b>Monthly limits</b>`+Object.keys(S.cats).map(c=>{const s=spent(c),l=S.limits[c]||0,p=l?Math.min(100,s/l*100):0,left=l-s;
+  const st=l&&s>l?["Over limit","var(--bad)"]:l&&p>=80?["Almost out","var(--warn)"]:l?["OK","var(--ok)"]:["No limit","#9a968c"];
+  return `<div class="cat"><div class="row"><span>${esc(S.cats[c])}</span><span class="tag" style="background:${st[1]}">${st[0]}</span></div><div class="bar"><i style="width:${p}%;background:${st[1]}"></i></div><div class="row mut"><span>Spent ${f(s)} of ${f(l)}</span><span>${!l?"set a limit in Settings":left>=0?f(left)+" left":f(-left)+" over"}</span></div></div>`}).join("")+`</div>`+summary()+recent()}
+function homeTrack(){const ms=[...new Set([CUR,...S.tx.map(t=>t.d.slice(0,7))])].sort().reverse().slice(0,4);
+ const tot=m=>S.tx.filter(t=>t.d.slice(0,7)===m).reduce((a,t)=>a+t.a,0);
+ return `<div class="card"><div class="mut">Spent in ${mname(CUR)}</div><div class="big">EGP ${f(tot(CUR))}</div><div class="mut">Tracking only, no limits.</div></div><div class="card"><b>Totals by category</b><div style="overflow-x:auto"><table><thead><tr><th>Category</th>${ms.map(m=>`<th>${mname(m)}</th>`).join("")}</tr></thead><tbody>`+
+ Object.keys(S.cats).map(c=>`<tr><td>${esc(S.cats[c])}</td>${ms.map(m=>{const v=S.tx.filter(t=>t.d.slice(0,7)===m&&t.c===c).reduce((a,t)=>a+t.a,0);return `<td>${v?f(v):"-"}</td>`}).join("")}</tr>`).join("")+`</tbody><tfoot><tr><td>Total</td>${ms.map(m=>`<td>${f(tot(m))}</td>`).join("")}</tr></tfoot></table></div></div>`+summary()+recent()}
+function monthsTo(){const[a,b]=S.wedding.date.split("-").map(Number);const[c,d]=CUR.split("-").map(Number);return Math.max(1,(a-c)*12+(b-d))}
+function render(){
+ $("month").textContent=mfull(CUR);$("demob").style.display=DEMO?"block":"none";
+ $("seg").innerHTML=`<button class="${S.mode==="budget"?"on":""}" onclick="setMode('budget')">Budget</button><button class="${S.mode==="track"?"on":""}" onclick="setMode('track')">Tracking</button>`;
+ $("home").innerHTML=S.mode==="budget"?homeBudget():homeTrack();
+ $("add").innerHTML=`<div class="card"><label>Amount (EGP)</label><input id="amt" type="number" inputmode="decimal" placeholder="0"><label>Category</label><select id="cat">${Object.entries(S.cats).map(([k,v])=>`<option value="${k}">${esc(v)}</option>`).join("")}</select><label>Paid with</label><select id="pay"><option value="card">Card / bank</option><option value="cash">Cash</option></select><label>Note (optional)</label><input id="note"><button class="p" onclick="addTx()">Save</button></div>
+ <div class="card"><b>Try a bank SMS</b><div class="mut">Paste an SMS to see how the Shortcut will read it. Nothing is stored except the numbers it fills in.</div><textarea id="sms" rows="3" style="margin-top:8px"></textarea><button class="s" style="margin-top:8px" onclick="parseSms()">Read SMS</button><div id="smsout" class="mut" style="margin-top:8px"></div></div>`;
+ const fm=S.owed.filter(o=>o.dir==="forme").reduce((a,o)=>a+o.amt,0),bm=S.owed.filter(o=>o.dir==="byme").reduce((a,o)=>a+o.amt,0);
+ $("inv").innerHTML=`<div class="card"><div class="mut">Total investments</div><div class="big">EGP ${f(S.inv.reduce((a,i)=>a+i.put,0))}</div></div>`+S.inv.map((i,k)=>{const p=i.target?Math.round(i.put/i.target*100):0;return `<div class="card"><div class="row"><b>${esc(i.n)}</b><span>${p}%<button class="del" onclick="delInv(${k})">×</button></span></div><div class="bar"><i style="width:${Math.min(p,100)}%;background:var(--ok)"></i></div><div class="mut">${f(i.put)} of ${f(i.target)}</div></div>`}).join("")+
+ `<div class="card"><b>Add investment</b><label>Name / where</label><input id="in_n"><div class="two"><div><label>Put in so far</label><input id="in_p" type="number" inputmode="decimal"></div><div><label>Target</label><input id="in_t" type="number" inputmode="decimal"></div></div><button class="s" style="margin-top:12px" onclick="addInv()">Add</button></div>
+ <div class="card row"><div><div class="mut">Owed to me</div><div class="big in">${f(fm)}</div></div><div><div class="mut">I owe</div><div class="big out">${f(bm)}</div></div></div><div class="card"><b>Owed</b>`+(S.owed.length?S.owed.map((o,k)=>`<div class="item row"><span>${esc(o.who)}<div class="mut">${o.dir==="forme"?"Owes me":"I owe"}</div></span><span><b class="${o.dir==="forme"?"in":"out"}">${f(o.amt)}</b><button class="del" onclick="delOwed(${k})">×</button></span></div>`).join(""):`<div class="mut" style="margin-top:6px">Nobody yet.</div>`)+`<label>Name</label><input id="ow_n"><label>Amount</label><input id="ow_a" type="number" inputmode="decimal"><label>Direction</label><select id="ow_d"><option value="forme">They owe me</option><option value="byme">I owe them</option></select><button class="s" style="margin-top:12px" onclick="addOwed()">Add</button></div>`;
+ const wm=monthsTo(),need=Math.max(0,(S.wedding.target-S.wedding.saved)/wm),wp=S.wedding.target?Math.round(S.wedding.saved/S.wedding.target*100):0;
+ const dl=x=>x.day-(+TODAY.slice(8));const fx=S.fixed.map((x,i)=>({x,i,d:dl(x),p:x.paidM===CUR})).sort((a,b)=>a.p-b.p||a.d-b.d);
+ $("plan").innerHTML=`<div class="card"><b>Wedding goal (${mfull(S.wedding.date)})</b><div class="bar" style="margin-top:10px"><i style="width:${Math.min(wp,100)}%;background:var(--ok)"></i></div><div class="row mut"><span>${f(S.wedding.saved)} of ${f(S.wedding.target)}</span><span>${wp}%</span></div><div class="big" style="margin-top:8px;font-size:24px">EGP ${f(need)} / month</div><div class="mut">needed for ${wm} month${wm>1?"s":""}</div>${S.wedding.target?"":'<div class="mut" style="margin-top:6px">Set the target and saved amount in Settings.</div>'}</div>
+ <div class="card"><b>Emergency fund</b><div class="row" style="margin-top:8px"><span class="mut">Fixed saving set aside at the start of each month</span><b>EGP ${f(S.emergency.monthly)}</b></div></div>
+ <div class="card"><b>Fixed payments</b><div class="mut">Subscriptions and installments. Due soon first.</div>`+(fx.length?fx.map(({x,i,d,p})=>`<div class="item"><div class="row"><span>${esc(x.n)}<div class="mut">${x.kind}${x.left?" · "+x.left+" left":""} · due day ${x.day}</div></span><span><b>${f(x.a)}</b><button class="del" onclick="delFx(${i})">×</button></span></div><div class="row" style="margin-top:6px">${p?`<span class="tag" style="background:var(--ok)">Paid this month</span>`:`<span class="tag" style="background:${d<0?"var(--bad)":d<=3?"var(--warn)":"#9a968c"}">${d<0?"Overdue "+(-d)+"d":d===0?"Due today":"Due in "+d+" days"}</span><button class="s" onclick="payFx(${i})">Mark paid</button>`}</div></div>`).join(""):`<div class="mut" style="margin-top:6px">None yet.</div>`)+
+ `<label>Name</label><input id="fx_n"><div class="two"><div><label>Amount</label><input id="fx_a" type="number" inputmode="decimal"></div><div><label>Due day (1-31)</label><input id="fx_d" type="number" inputmode="numeric"></div></div><div class="two"><div><label>Type</label><select id="fx_k"><option>Installment</option><option>Subscription</option></select></div><div><label>Payments left</label><input id="fx_l" type="number" inputmode="numeric" placeholder="installments"></div></div><button class="s" style="margin-top:12px" onclick="addFx()">Add</button></div>
+ <div class="card"><b>About reminders</b><div class="mut" style="margin-top:6px">This app shows what is due when you open it. A web app cannot reliably remind you while closed: background notifications on iPhone need the app installed from an HTTPS address plus a push server, which this setup does not have. A working option without a server is a Shortcut that adds an iOS Reminder with the due date for each fixed payment.</div></div>`;
+ $("cash").innerHTML=`<div class="card"><div class="mut">Cash on hand</div><div class="big">EGP ${f(S.cash)}</div></div><div class="card"><label>Amount</label><input id="cam" type="number" inputmode="decimal" placeholder="0"><label>What happened?</label><select id="cty"><option value="atm">ATM withdrawal (cash up, bank down)</option><option value="in">Friend sent me InstaPay, I gave cash (cash down, bank up)</option><option value="out">Friend gave me cash, I sent InstaPay (cash up, bank down)</option></select><button class="p" onclick="cashEv()">Save</button><div class="mut" style="margin-top:8px">Cash spending: choose "Cash" on the Add tab.</div></div><div class="card"><b>Cash log</b>`+(S.cl.length?S.cl.slice().reverse().map(e=>`<div class="item row"><span>${esc(e.t)}<div class="mut">${e.d}</div></span><b class="${e.a>0?"in":"out"}">${e.a>0?"+":""}${f(e.a)}</b></div>`).join(""):`<div class="mut" style="margin-top:6px">Nothing yet.</div>`)+`</div>`;
+ $("set").innerHTML=`<div class="card"><label>Salary (entered manually)</label><input type="number" inputmode="numeric" value="${S.salary}" onchange="S.salary=+this.value;save();render()"><label>Bank balance (updates from purchase SMS)</label><input type="number" inputmode="decimal" value="${S.balance}" onchange="S.balance=+this.value;save();render()"><label>Cash on hand</label><input type="number" inputmode="decimal" value="${S.cash}" onchange="S.cash=+this.value;save();render()"><label>Emergency saving per month</label><input type="number" inputmode="numeric" value="${S.emergency.monthly}" onchange="S.emergency.monthly=+this.value;save();render()"></div>
+ <div class="card"><b>Wedding goal</b><label>Target (EGP)</label><input type="number" inputmode="numeric" value="${S.wedding.target}" onchange="S.wedding.target=+this.value;save();render()"><label>Saved so far</label><input type="number" inputmode="numeric" value="${S.wedding.saved}" onchange="S.wedding.saved=+this.value;save();render()"><label>Month (YYYY-MM)</label><input value="${S.wedding.date}" onchange="if(/^\\d{4}-\\d{2}$/.test(this.value)){S.wedding.date=this.value;save();render()}"></div>
+ <div class="card"><b>Categories and monthly limits</b>`+Object.keys(S.cats).map(c=>`<label>Name</label><input value="${esc(S.cats[c])}" onchange="S.cats['${c}']=this.value||S.cats['${c}'];save();render()"><label>Monthly limit (Budget mode, 0 = none)</label><input type="number" inputmode="numeric" value="${S.limits[c]||0}" onchange="S.limits['${c}']=+this.value;save();render()">`).join("")+`<label>New category</label><input id="newcat" placeholder="Name"><button class="s" style="margin-top:8px" onclick="addCat()">Add category</button></div>
+ <div class="card"><b>Backup</b><div class="mut">Your data lives only on this phone. Copy a backup now and then and keep it somewhere safe (Notes, iCloud Drive).</div><div class="two" style="margin-top:10px"><button class="s" onclick="expo()">Show backup</button><button class="s" onclick="dl()">Download file</button></div><textarea id="bk" class="code" rows="5" style="margin-top:10px" placeholder="Backup text appears here. To restore, paste a backup here and press Restore."></textarea><div class="two" style="margin-top:8px"><button class="s" onclick="cp()">Copy</button><button class="s" onclick="imp()">Restore from text</button></div><label>Or restore from a file</label><input type="file" accept=".json,application/json,text/plain" onchange="impFile(this)"><div id="bkmsg" class="mut" style="margin-top:8px"></div></div>
+ <div class="card"><b>Demo mode</b><div class="mut">Switch to fake sample data to look around. Your real data is kept separately and is not changed.</div><button class="s" style="margin-top:10px" onclick="toggleDemo()">${DEMO?"Leave demo, back to my data":"Open demo with fake data"}</button>${DEMO?`<button class="s" style="margin-top:8px;margin-left:8px" onclick="localStorage.removeItem(KEY);location.reload()">Reset demo</button>`:""}</div>`}
+const bm=m=>{$("bkmsg")&&($("bkmsg").textContent=m)};
+function expo(){$("bk").value=JSON.stringify({app:"my-budget",v:1,data:S},null,1);bm("Backup text ready. Press Copy.")}
+function cp(){const t=$("bk");if(!t.value)expo();t.select();t.setSelectionRange(0,999999);let ok=false;try{ok=document.execCommand("copy")}catch(e){}if(navigator.clipboard)navigator.clipboard.writeText(t.value).then(()=>bm("Copied."),()=>bm(ok?"Copied.":"Select the text and copy it manually."));else bm(ok?"Copied.":"Select the text and copy it manually.")}
+function dl(){const b=new Blob([JSON.stringify({app:"my-budget",v:1,data:S})],{type:"application/json"});const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download="my-budget-backup-"+TODAY+".json";document.body.appendChild(a);a.click();a.remove();bm("If nothing was saved, use Show backup and Copy instead.")}
+function load(t){try{const o=JSON.parse(t);if(o.app!=="my-budget"||!o.data||!o.data.cats)throw 0;if(!confirm("Replace the data on this phone with this backup?"))return;S=Object.assign(empty(),o.data);save();location.reload()}catch(e){bm("That is not a valid backup.")}}
+function imp(){load($("bk").value)}
+function impFile(i){const fl=i.files[0];if(!fl)return;const r=new FileReader();r.onload=()=>load(r.result);r.readAsText(fl)}
+function toggleDemo(){localStorage.setItem("mb_demo",DEMO?"0":"1");location.reload()}
+function setMode(m){S.mode=m;save();render();show("home")}
+function addCat(){const n=$("newcat").value.trim();if(!n)return;const k="c"+Date.now();S.cats[k]=n;S.limits[k]=0;save();render();show("set")}
+function delTx(i){const t=S.tx[i];if(!confirm("Delete this expense?"))return;if(t.pay==="cash")S.cash+=t.a;S.tx.splice(i,1);save();render()}
+function addTx(){const a=+$("amt").value;if(!a)return;if($("pay").value==="cash")S.cash-=a;S.tx.push({a,pay:$("pay").value,c:$("cat").value,n:$("note").value,d:TODAY});save();render();show("home")}
+function addInv(){const n=$("in_n").value.trim();if(!n)return;S.inv.push({n,put:+$("in_p").value||0,target:+$("in_t").value||0});save();render();show("inv")}
+function delInv(k){if(confirm("Remove this investment?")){S.inv.splice(k,1);save();render()}}
+function addOwed(){const n=$("ow_n").value.trim(),a=+$("ow_a").value;if(!n||!a)return;S.owed.push({who:n,amt:a,dir:$("ow_d").value});save();render();show("inv")}
+function delOwed(k){if(confirm("Remove?")){S.owed.splice(k,1);save();render()}}
+function addFx(){const n=$("fx_n").value.trim(),a=+$("fx_a").value,d=+$("fx_d").value;if(!n||!a||d<1||d>31)return;const l=+$("fx_l").value;S.fixed.push({n,a,day:d,kind:$("fx_k").value,left:l||0,paidM:""});save();render();show("plan")}
+function delFx(i){if(confirm("Remove this fixed payment?")){S.fixed.splice(i,1);save();render();show("plan")}}
+function payFx(i){const x=S.fixed[i];x.paidM=CUR;if(x.left)x.left--;save();render();show("plan")}
+function cashEv(){const a=+$("cam").value,k=$("cty").value;if(!a)return;const d=TODAY;
+ if(k==="atm"){S.cash+=a;S.balance-=a;S.cl.push({t:"ATM withdrawal",a,d})}else if(k==="in"){S.cash-=a;S.balance+=a;S.cl.push({t:"Cash for InstaPay (received transfer)",a:-a,d})}else{S.cash+=a;S.balance-=a;S.cl.push({t:"Cash for InstaPay (sent transfer)",a,d})}
+ save();render();show("cash")}
+function parseSms(){const t=$("sms").value;let m;const o=$("smsout");
+ if(m=t.match(/transaction of EGP\s*([\d,.]+)\s*@([^,]+)/i)){const b=t.match(/available bal\w*\s*(?:is)?\s*:?\s*(?:EGP)?\s*([\d,.]+)/i);if(b){S.balance=+b[1].replace(/,/g,"");save()}o.textContent=`Card purchase: EGP ${m[1]} at ${m[2].trim()}`+(b?` · balance updated to ${b[1]}`:"")+". Pick a category above.";$("amt").value=m[1].replace(/,/g,"")}
+ else if(m=t.match(/IPN transfer sent with amount of EGP\s*([\d,.]+).*?on\s*(\d+\/\d+)\s*at\s*([\d:]+\s*[AP]M)/i)){o.textContent=`IPN transfer: EGP ${m[1]} on ${m[2]} at ${m[3]} (no balance in this SMS). Pick a category.`;$("amt").value=m[1].replace(/,/g,"")}
+ else if(m=t.match(/salary was added in amount\s*([\d,.]+)\s*EGP.*?balance is\s*([\d,.]+)/i)){S.salary=+m[1].replace(/,/g,"");S.balance=+m[2].replace(/,/g,"");save();o.textContent=`Salary EGP ${m[1]} logged, balance ${m[2]}.`}
+ else o.textContent="Could not read this SMS."}
+const tabs=[["home","\u{1F3E0}","Home"],["add","\u2795","Add"],["inv","\u{1F4C8}","Money"],["plan","\u{1F4C5}","Plan"],["cash","\u{1F4B5}","Cash"],["set","\u2699\uFE0F","Settings"]];
+$("nav").innerHTML=tabs.map(t=>`<button data-t="${t[0]}" onclick="show('${t[0]}')"><b>${t[1]}</b>${t[2]}</button>`).join("");
+function show(id){document.querySelectorAll(".sec").forEach(s=>s.classList.toggle("on",s.id===id));document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on",b.dataset.t===id));scrollTo(0,0)}
+try{const c=document.createElement("canvas");c.width=c.height=180;const x=c.getContext("2d");x.fillStyle="#1f4e5f";x.fillRect(0,0,180,180);x.fillStyle="#f4f1ea";x.beginPath();x.roundRect(30,54,120,84,14);x.fill();x.fillStyle="#1f4e5f";x.fillRect(30,72,120,15);x.fillStyle="#2f8f5b";x.beginPath();x.arc(119,111,16,0,7);x.fill();document.querySelector('link[rel="apple-touch-icon"]').href=c.toDataURL("image/png")}catch(e){}
+render();show(location.hash.slice(1)||"home");
+if("serviceWorker" in navigator&&location.protocol.startsWith("http"))navigator.serviceWorker.register("sw.js").catch(()=>{});
+</script></body></html>
